@@ -12,43 +12,58 @@ namespace SanguophageOverhaul
 		}
 		public override void LoadedGame()
 		{
-			foreach (Map map in game.Maps)
+			if (Sanguophage.Settings.ValidateGenes)
 			{
-				foreach (Pawn pawn in map.mapPawns.AllPawns)
+				foreach (Map map in game.Maps)
+				{
+					foreach (Pawn pawn in map.mapPawns.AllPawns)
+					{
+						ValidatePawnGenes(pawn);
+					}
+				}
+				foreach (Pawn pawn in game.World.worldPawns.AllPawnsAlive)
 				{
 					ValidatePawnGenes(pawn);
 				}
-			}
-			foreach (Pawn pawn in game.World.worldPawns.AllPawnsAlive)
-			{
-				ValidatePawnGenes(pawn);
 			}
 		}
 		private void ValidatePawnGenes(Pawn pawn)
 		{
 			if (pawn.genes != null && Sanguophage.StandardXenotypeIsVampire(pawn.genes.Xenotype))
 			{
-				if (Sanguophage.Settings.FertileSanguophages && pawn.genes.Xenogenes.Find(x => x.def == SanguophageDefsOf.Sterile) != null)
+				List<string> genesToAdd = new List<string>();
+				foreach (GeneDef xenotypeGene in pawn.genes.Xenotype.AllGenes)
 				{
-					pawn.genes.Xenogenes.RemoveAll(x => x.def == SanguophageDefsOf.Sterile);
-				}
-				else if (!Sanguophage.Settings.FertileSanguophages && pawn.genes.Xenogenes.Find(x => x.def == SanguophageDefsOf.Sterile) == null)
-				{
-					pawn.genes.AddGene(SanguophageDefsOf.Sterile, true);
-				}
-				if (Sanguophage.Settings.ValidateGenes)
-				{
-					if (!new HashSet<string>(pawn.genes.Xenogenes.ConvertAll(x => x.def.defName)).SetEquals(new HashSet<string>(pawn.genes.Xenotype.AllGenes.ConvertAll(x => x.defName))))
+					bool hasGene = false;
+					foreach (Gene pawnGene in pawn.genes.Xenogenes)
 					{
-						int deathrestCapacity = 1;
-						if (pawn.genes.Xenogenes.Find(x => x.def == SanguophageDefsOf.Deathrest) != null)
+						if (pawnGene.def == xenotypeGene)
 						{
-							deathrestCapacity = ((Gene_Deathrest)pawn.genes.Xenogenes.Find(x => x.def == SanguophageDefsOf.Deathrest)).DeathrestCapacity;
+							hasGene = true;
+							break;
 						}
-						Log.Warning("Resetting xenotype of " + pawn.Name.ToString());
-						pawn.genes.SetXenotype(pawn.genes.Xenotype);
-						if (deathrestCapacity > 1) ((Gene_Deathrest)pawn.genes.Xenogenes.Find(x => x.def == SanguophageDefsOf.Deathrest)).OffsetCapacity(deathrestCapacity - 1, false);
 					}
+					if (!hasGene)
+					{
+						pawn.genes.AddGene(xenotypeGene, true);
+						genesToAdd.Add(xenotypeGene.defName);
+					}
+				}
+				List<Gene> genesToRemove = new List<Gene>();
+				foreach (Gene pawnGene in pawn.genes.Xenogenes)
+				{
+					if (!pawn.genes.Xenotype.genes.Contains(pawnGene.def))
+					{
+						genesToRemove.Add(pawnGene);
+					}
+				}
+				foreach (Gene gene in genesToRemove)
+				{
+					pawn.genes.RemoveGene(gene);
+				}
+				if (genesToAdd.Count > 0 || genesToRemove.Count > 0)
+				{
+					Log.Warning($"[Sanguophage Overhaul] Validated genes for pawn {pawn.Name}. Added genes: {string.Join(", ", genesToAdd)}. Removed genes: {string.Join(", ", genesToRemove.ConvertAll(g => g.def.defName))}.");
 				}
 			}
 		}
